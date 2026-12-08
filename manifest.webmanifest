@@ -1,0 +1,9 @@
+{
+  "name": "Jovan AI (J.MUSE)",
+  "short_name": "Jovan AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080A18",
+  "theme_color": "#080A18",
+  "lang": "id"
+}

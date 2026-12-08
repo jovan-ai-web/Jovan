@@ -33,3 +33,9 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Secrets lokal (Cloudflare / Node)
+.env
+.env.*
+.dev.vars
+node_modules/

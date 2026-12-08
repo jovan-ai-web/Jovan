@@ -1,0 +1,57 @@
+name: cek
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gerbang:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 1. Cek berkas wajib
+        run: |
+          gagal=0
+          for f in index.html README.md LICENSE .gitignore functions/api/kontak.js; do
+            if [ -f "$f" ]; then echo "OK  $f"; else echo "::error::Berkas wajib hilang: $f"; gagal=1; fi
+          done
+          exit $gagal
+
+      - name: 2. Blokir PDF dan berkas rahasia
+        run: |
+          terlarang=$(git ls-files | grep -Ei '\.pdf$|(^|/)\.env($|\.)|(^|/)\.dev\.vars$|\.pem$|\.key$|\.p12$|(^|/)id_rsa' || true)
+          if [ -n "$terlarang" ]; then
+            echo "::error::Berkas terlarang ditemukan di repo:"; echo "$terlarang"; exit 1
+          fi
+          echo "Tidak ada PDF / berkas rahasia."
+
+      - name: 3. Pindai kebocoran kredensial
+        run: |
+          pola='ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|[A-Za-z0-9._%+-]+@gmail\.com'
+          temuan=$(git ls-files -z | xargs -0 grep -EnI "$pola" -- 2>/dev/null | grep -v '^\.github/workflows/cek\.yml:' || true)
+          if [ -n "$temuan" ]; then
+            echo "::error::Kemungkinan kebocoran data:"; echo "$temuan" | cut -c1-160; exit 1
+          fi
+          echo "Tidak ada pola kredensial atau email pribadi."
+
+      - name: 4. Validasi SEO jovan.ai.id
+        run: |
+          f=index.html; gagal=0
+          grep -qi '<html lang="id"' $f || { echo "::error::lang=\"id\" tidak ada"; gagal=1; }
+          grep -qiE '<title>[^<]+</title>' $f || { echo "::error::<title> kosong/tidak ada"; gagal=1; }
+          grep -qiE '<meta name="description" content="[^"]{50,}"' $f || { echo "::error::meta description tidak ada atau < 50 karakter"; gagal=1; }
+          grep -qi '<link rel="canonical" href="https://jovan.ai.id/"' $f || { echo "::error::canonical https://jovan.ai.id/ tidak ada"; gagal=1; }
+          grep -q 'Jovanly Clieve Musu' $f || { echo "::error::Nama lengkap Jovanly Clieve Musu tidak ada"; gagal=1; }
+          grep -qi '<meta name="viewport"' $f || { echo "::error::meta viewport tidak ada"; gagal=1; }
+          exit $gagal
+
+      - name: 5. Validasi JSON
+        run: |
+          for f in $(git ls-files '*.json' '*.webmanifest'); do
+            python3 -m json.tool "$f" > /dev/null && echo "OK  $f" || { echo "::error::JSON tidak valid: $f"; exit 1; }
+          done
